@@ -70,7 +70,12 @@ class TrainingConfig:
         hidden_dim: int = 64,
         precision: str | None = None,
         random_seed: int | None = None,
-        freeze_backbone: bool = False
+        freeze_backbone: bool = False,
+        mcmc_burn_in: int | None = None,
+        mcmc_sample_interval: int | None = None,
+        mcmc_n_data: int | None = None,
+        mcmc_method: str | None = None,
+        mcmc_build_params: dict | None = None,
     ):
         self.experiment_name = experiment_name
         self.accelerator_type = accelerator_type
@@ -96,6 +101,12 @@ class TrainingConfig:
         self.precision = precision
         self.random_seed = random_seed
         self.freeze_backbone = freeze_backbone
+        # MCMC-specific hyperparameters (used for Bayesian SGHMC models)
+        self.mcmc_burn_in = mcmc_burn_in
+        self.mcmc_sample_interval = mcmc_sample_interval
+        self.mcmc_n_data = mcmc_n_data
+        self.mcmc_method = mcmc_method
+        self.mcmc_build_params = mcmc_build_params
 
     @staticmethod
     def from_yaml(config_path: str | Path) -> TrainingConfig:
@@ -122,6 +133,21 @@ class TrainingConfig:
         precision = training_dict.get("precision")
         optim_type = OptimizerType(training_dict["optimizer"]["type"])
         optim_kwargs = training_dict["optimizer"]["kwargs"]
+
+        # Optional MCMC block for Bayesian SGHMC models
+        mcmc_dict = training_dict.get("mcmc")
+        if mcmc_dict is not None:
+            mcmc_burn_in = mcmc_dict["burn_in"]
+            mcmc_sample_interval = mcmc_dict["sample_interval"]
+            mcmc_n_data = mcmc_dict["n_data"]
+            mcmc_method = mcmc_dict["method"]
+            mcmc_build_params = mcmc_dict["build_params"]
+        else:
+            mcmc_burn_in = None
+            mcmc_sample_interval = None
+            mcmc_n_data = None
+            mcmc_method = None
+            mcmc_build_params = None
 
         if "lr_scheduler" in training_dict:
             lr_scheduler_type = LRSchedulerType(training_dict["lr_scheduler"]["type"])
@@ -178,7 +204,12 @@ class TrainingConfig:
             hidden_dim=hidden_dim,
             precision=precision,
             random_seed=random_seed,
-            freeze_backbone=freeze_backbone
+            freeze_backbone=freeze_backbone,
+            mcmc_burn_in=mcmc_burn_in,
+            mcmc_sample_interval=mcmc_sample_interval,
+            mcmc_n_data=mcmc_n_data,
+            mcmc_method=mcmc_method,
+            mcmc_build_params=mcmc_build_params,
         )
 
     def to_yaml(self, filepath: str | Path):

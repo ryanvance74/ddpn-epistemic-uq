@@ -26,6 +26,7 @@ from deep_uncertainty.models import LogGaussianNN
 from deep_uncertainty.models import NaturalGaussianNN
 from deep_uncertainty.models import NegBinomNN
 from deep_uncertainty.models import PoissonNN
+from deep_uncertainty.models.bayesian_uq.sgmcmc_nn import SGMCMCDoublePoissonNN
 from deep_uncertainty.models.backbones import DistilBert
 from deep_uncertainty.models.backbones import Identity
 from deep_uncertainty.models.backbones import MLP
@@ -77,6 +78,17 @@ def get_model(config: TrainingConfig, return_initializer: bool = False) -> Discr
             )
         else:
             initializer = DoublePoissonNN
+    elif config.head_type == HeadType.DOUBLE_POISSON_MCMC:
+        initializer = partialclass(
+            SGMCMCDoublePoissonNN,
+            burn_in=config.mcmc_burn_in,
+            sample_interval=config.mcmc_sample_interval,
+            n_data=config.mcmc_n_data,          
+            method=config.mcmc_method,
+            build_params=config.mcmc_build_params,
+            beta_scheduler_type=config.beta_scheduler_type,
+            beta_scheduler_kwargs=config.beta_scheduler_kwargs,
+        )
     elif config.head_type == HeadType.DOUBLE_POISSON_GLM:
         if config.beta_scheduler_type is not None:
             initializer = partialclass(

@@ -13,28 +13,41 @@ class SGMCMCDoublePoissonNN(DoublePoissonBayesianNN):
         self.n_data = n_data
         self.method = method
         self.build_params = build_params
-        self.global_step = 0
+        self.mcmc_step = 0
         super().__init__(**kwargs)
 
-    def training_step(self, batch: Any):
+    def training_step(self, batch: Any, batch_idx: int):
         x_batch, y_batch = batch
-
+        
         self.posterior_state, _ = self.posterior_transform.update(self.posterior_state, (x_batch, y_batch))
-        if self.global_step > self.burn_in and self.global_step % self.sample_interval == 0:
-            self.samples.append({k: v.detach().clone() for k, v in self.posterior_state.params.items()})
+        if self.mcmc_step > self.burn_in and self.mcmc_step % self.sample_interval == 0:
+            current_params = {k: v.detach().clone() for k, v in self.posterior_state.params.items()}
+            has_nan = any(torch.isnan(p).any() for p in current_params.values())
+            if has_nan:
+                print(f"!!! WARNING: Sample {len(self.samples) + 1} contains NaNs. Chain has diverged.")
+            self.samples.append(current_params)
+            print(f"DEBUG: Saved {len(self.samples)} SGMCMC samples. Mean weight: {current_params['head.weight'].mean().item():.4f}")
+        self.mcmc_step += 1
+        
+
         
     def _sample_parameters(self, i) -> Optional[Dict[str, torch.Tensor]]:
         """
         Unlike Laplace and VI, SGMCMC collects samples from the Markov Chain process during training time.
         Laplace and VI fit a distribution during training then sample from it at inference time.
         """
-        return self.samples[i]
+        if not self.samples:
+            # Fallback: if no samples, return current live parameters
+            return {k: v.detach().clone() for k, v in self.named_parameters()}
+        return self.samples[i % len(self.samples)]
     
     def _log_posterior(self, params, batch):
         x_batch, y_batch = batch
-        output = self.functional((x_batch,))
+
+        output = self.functional(params, x_batch)
 
         log_lik = - nll(output, y_batch) * self.n_data / len(x_batch)
+        # log_lik = - nll(output, y_batch) / len(x_batch)
         log_prior = posteriors.utils.diag_normal_log_prob(params, mean=0.0, sd_diag=0.5)
         return log_lik + log_prior, torch.tensor([])
     
@@ -49,3 +62,31 @@ class SGMCMCDoublePoissonNN(DoublePoissonBayesianNN):
             self.posterior_transform = posteriors.sgmcmc.sghmc.build(self._log_posterior, **self.build_params)
         else:
             raise NotImplementedError
+        
+        init_params = {name: p.detach().clone() for name, p in self.named_parameters()}
+        self.posterior_state = self.posterior_transform.init(init_params)
+
+    def on_train_epoch_start(self):
+        """
+        Dynamically enable/disable validation based on burn-in status.
+        """
+        if self.global_step <= self.burn_in + self.sample_interval:
+            self.trainer.limit_val_batches = 0.0
+        else:
+            self.trainer.limit_val_batches = 1.0
+    
+    def on_fit_start(self) -> None:
+        """
+        Initialize the posterior distribution.
+        """
+        self.init_posterior()
+
+    def on_save_checkpoint(self, checkpoint):
+        # Save the list of samples to the checkpoint dictionary
+        print(f"DEBUG: Saving {len(self.samples)} SGMCMC samples.")
+        checkpoint["posterior_samples"] = [{k: v.cpu() for k, v in s.items()} for s in self.samples]
+
+    def on_load_checkpoint(self, checkpoint):
+        # Load the list back, defaulting to empty if not found
+        self.samples = checkpoint.get("posterior_samples", [])
+        print(f"DEBUG: Loaded {len(self.samples)} SGMCMC samples.")
