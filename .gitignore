@@ -12,3 +12,7 @@ chkp/*
 *.ckpt
 *.pth
 checkpoints/
+*.db
+bo_configs/
+bo_eval_logs/
+eval_log/

@@ -1,6 +1,6 @@
-experiment_name: sghmc-test-run-7
+experiment_name: sghmc-test-run-12
 random_seed: 1998
-head_type: double_poisson_mcmc
+head_type: double_poisson_sgmcmc
 dataset:
   type: tabular
   spec: ../length-of-stay/length_of_stay.npz
@@ -9,14 +9,14 @@ training:
   accelerator: gpu
   batch_size: 32
   mcmc:
-    burn_in: 10000
-    sample_interval: 500
+    burn_in: 25500
+    sample_interval: 200
     n_data: 80000
     method: sghmc
     build_params:
-      lr: 0.000001
-      alpha: 0.01
-      temperature: 0.8
+      alpha: 0.3090071854066244
+      lr: 4.593019506630743e-06
+      temperature: 1.0418503329437494
   beta_scheduler:
     type: cosine_annealing
     kwargs:
@@ -26,7 +26,7 @@ training:
   freeze_backbone: False
   chkp_dir: checkpoints
   chkp_freq: 10
-  num_epochs: 50
+  num_epochs: 35
   optimizer:
     type: adam_w
     kwargs:

@@ -134,13 +134,14 @@ class TrainingConfig:
         optim_type = OptimizerType(training_dict["optimizer"]["type"])
         optim_kwargs = training_dict["optimizer"]["kwargs"]
 
-        # Optional MCMC block for Bayesian SGHMC models
+        # MCMC-specific hyperparameters
         mcmc_dict = training_dict.get("mcmc")
         if mcmc_dict is not None:
             mcmc_burn_in = mcmc_dict["burn_in"]
             mcmc_sample_interval = mcmc_dict["sample_interval"]
             mcmc_n_data = mcmc_dict["n_data"]
-            mcmc_method = mcmc_dict["method"]
+            # Distinguishes between SGLD and SGHMC
+            mcmc_method = mcmc_dict.get("method")
             mcmc_build_params = mcmc_dict["build_params"]
         else:
             mcmc_burn_in = None
@@ -148,6 +149,13 @@ class TrainingConfig:
             mcmc_n_data = None
             mcmc_method = None
             mcmc_build_params = None
+
+        # Validate that method is provided when using double_poisson_sgmcmc head type
+        if head_type == HeadType.DOUBLE_POISSON_SGMCMC and mcmc_method is None:
+            raise ValueError(
+                "When using head_type 'double_poisson_sgmcmc', 'method' must be specified in training.mcmc. "
+                "Use 'sgld' or 'sghmc'."
+            )
 
         if "lr_scheduler" in training_dict:
             lr_scheduler_type = LRSchedulerType(training_dict["lr_scheduler"]["type"])

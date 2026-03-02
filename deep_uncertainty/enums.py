@@ -20,7 +20,7 @@ class HeadType(Enum):
     FAITHFUL_GAUSSIAN = "faithful_gaussian"
     LOG_FAITHFUL_GAUSSIAN = "log_faithful_gaussian"
     NATURAL_GAUSSIAN = "natural_gaussian"
-    DOUBLE_POISSON_MCMC = "double_poisson_mcmc"
+    DOUBLE_POISSON_SGMCMC = "double_poisson_sgmcmc"
 
 
 class OptimizerType(Enum):

@@ -1,0 +1,43 @@
+experiment_name: sgld-test-run
+random_seed: 1998
+head_type: double_poisson_sgmcmc
+dataset:
+  type: tabular
+  spec: ../length-of-stay/length_of_stay.npz
+  input_dim: 35
+training:
+  accelerator: gpu
+  batch_size: 32
+  mcmc:
+    burn_in: 10000
+    sample_interval: 200
+    n_data: 80000
+    method: sgld
+    build_params:
+      lr: 1.0e-6
+      temperature: 1.0
+  beta_scheduler:
+    type: cosine_annealing
+    kwargs:
+      beta_0: 1.0
+      beta_1: 1.0
+      last_epoch: -1
+  freeze_backbone: False
+  chkp_dir: checkpoints
+  chkp_freq: 10
+  num_epochs: 30
+  optimizer:
+    type: adam_w
+    kwargs:
+      lr: 0.001
+      weight_decay: 0.00001
+  lr_scheduler:
+    type: cosine_annealing
+    kwargs:
+      T_max: 100
+      eta_min: 0
+      last_epoch: -1
+evaluation:
+  num_trials: 1
+  log_dir: logs
+

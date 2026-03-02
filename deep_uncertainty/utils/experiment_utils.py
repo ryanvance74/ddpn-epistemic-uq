@@ -78,7 +78,7 @@ def get_model(config: TrainingConfig, return_initializer: bool = False) -> Discr
             )
         else:
             initializer = DoublePoissonNN
-    elif config.head_type == HeadType.DOUBLE_POISSON_MCMC:
+    elif config.head_type == HeadType.DOUBLE_POISSON_SGMCMC:
         initializer = partialclass(
             SGMCMCDoublePoissonNN,
             burn_in=config.mcmc_burn_in,

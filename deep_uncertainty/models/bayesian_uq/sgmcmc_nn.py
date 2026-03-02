@@ -1,6 +1,7 @@
 from deep_uncertainty.models.bayesian_uq.bayesian_nn import DoublePoissonBayesianNN
 from typing import Any, Dict, Optional
 import torch
+import numpy as np
 import posteriors
 from deep_uncertainty.training.losses import double_poisson_nll as nll
 
@@ -20,11 +21,17 @@ class SGMCMCDoublePoissonNN(DoublePoissonBayesianNN):
         x_batch, y_batch = batch
         
         self.posterior_state, _ = self.posterior_transform.update(self.posterior_state, (x_batch, y_batch))
+
+        # Check for NaN in the current parameters every step (cheap check)
+        has_nan = any(torch.isnan(p).any() for p in self.posterior_state.params.values())
+        if has_nan:
+            print(f"!!! NaN detected in model weights at step {self.mcmc_step}. "
+                  f"Chain has diverged — stopping training early.")
+            self.trainer.should_stop = True
+            return
+
         if self.mcmc_step > self.burn_in and self.mcmc_step % self.sample_interval == 0:
             current_params = {k: v.detach().clone() for k, v in self.posterior_state.params.items()}
-            has_nan = any(torch.isnan(p).any() for p in current_params.values())
-            if has_nan:
-                print(f"!!! WARNING: Sample {len(self.samples) + 1} contains NaNs. Chain has diverged.")
             self.samples.append(current_params)
             print(f"DEBUG: Saved {len(self.samples)} SGMCMC samples. Mean weight: {current_params['head.weight'].mean().item():.4f}")
         self.mcmc_step += 1
