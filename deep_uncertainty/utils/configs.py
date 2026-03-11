@@ -76,6 +76,17 @@ class TrainingConfig:
         mcmc_n_data: int | None = None,
         mcmc_method: str | None = None,
         mcmc_build_params: dict | None = None,
+        hmc_num_samples: int | None = None,
+        hmc_step_size: float | None = None,
+        hmc_num_steps_per_sample: int | None = None,
+        hmc_burn: int | None = None,
+        hmc_prior_std: float | None = None,
+        hmc_sampler: str | None = None,
+        hmc_thin: int | None = None,
+        laplace_prior_precision: float | None = None,
+        laplace_n_samples_predict: int | None = None,
+        laplace_subsample: int | None = None,
+        laplace_temperature: float | None = None,
     ):
         self.experiment_name = experiment_name
         self.accelerator_type = accelerator_type
@@ -107,6 +118,19 @@ class TrainingConfig:
         self.mcmc_n_data = mcmc_n_data
         self.mcmc_method = mcmc_method
         self.mcmc_build_params = mcmc_build_params
+        # HMC-specific hyperparameters (used for hamiltorch HMC models)
+        self.hmc_num_samples = hmc_num_samples
+        self.hmc_step_size = hmc_step_size
+        self.hmc_num_steps_per_sample = hmc_num_steps_per_sample
+        self.hmc_burn = hmc_burn
+        self.hmc_prior_std = hmc_prior_std
+        self.hmc_sampler = hmc_sampler
+        self.hmc_thin = hmc_thin
+        # Laplace-specific hyperparameters (KFAC Laplace)
+        self.laplace_prior_precision = laplace_prior_precision
+        self.laplace_n_samples_predict = laplace_n_samples_predict
+        self.laplace_subsample = laplace_subsample
+        self.laplace_temperature = laplace_temperature
 
     @staticmethod
     def from_yaml(config_path: str | Path) -> TrainingConfig:
@@ -155,6 +179,50 @@ class TrainingConfig:
             raise ValueError(
                 "When using head_type 'double_poisson_sgmcmc', 'method' must be specified in training.mcmc. "
                 "Use 'sgld' or 'sghmc'."
+            )
+
+        # HMC-specific hyperparameters
+        hmc_dict = training_dict.get("hmc")
+        if hmc_dict is not None:
+            hmc_num_samples = hmc_dict["num_samples"]
+            hmc_step_size = hmc_dict["step_size"]
+            hmc_num_steps_per_sample = hmc_dict["num_steps_per_sample"]
+            hmc_burn = hmc_dict.get("burn", 0)
+            hmc_prior_std = hmc_dict.get("prior_std", 1.0)
+            hmc_sampler = hmc_dict.get("sampler", "hmc")
+            hmc_thin = hmc_dict.get("thin", 1)
+        else:
+            hmc_num_samples = None
+            hmc_step_size = None
+            hmc_num_steps_per_sample = None
+            hmc_burn = None
+            hmc_prior_std = None
+            hmc_sampler = None
+            hmc_thin = None
+
+        if head_type == HeadType.DOUBLE_POISSON_HMC and hmc_dict is None:
+            raise ValueError(
+                "When using head_type 'double_poisson_hmc', the 'hmc' section must be "
+                "specified under 'training'."
+            )
+
+        # Laplace (KFAC) hyperparameters
+        laplace_dict = training_dict.get("laplace")
+        if laplace_dict is not None:
+            laplace_prior_precision = laplace_dict.get("prior_precision", 1.0)
+            laplace_n_samples_predict = laplace_dict.get("n_samples_predict", 50)
+            laplace_subsample = laplace_dict.get("subsample", 1)
+            laplace_temperature = laplace_dict.get("temperature", 1.0)
+        else:
+            laplace_prior_precision = None
+            laplace_n_samples_predict = None
+            laplace_subsample = None
+            laplace_temperature = None
+
+        if head_type == HeadType.DOUBLE_POISSON_LAPLACE_KFAC and laplace_dict is None:
+            raise ValueError(
+                "When using head_type 'double_poisson_laplace_kfac', the 'laplace' section must be "
+                "specified under 'training'."
             )
 
         if "lr_scheduler" in training_dict:
@@ -218,6 +286,17 @@ class TrainingConfig:
             mcmc_n_data=mcmc_n_data,
             mcmc_method=mcmc_method,
             mcmc_build_params=mcmc_build_params,
+            hmc_num_samples=hmc_num_samples,
+            hmc_step_size=hmc_step_size,
+            hmc_num_steps_per_sample=hmc_num_steps_per_sample,
+            hmc_burn=hmc_burn,
+            hmc_prior_std=hmc_prior_std,
+            hmc_sampler=hmc_sampler,
+            hmc_thin=hmc_thin,
+            laplace_prior_precision=laplace_prior_precision,
+            laplace_n_samples_predict=laplace_n_samples_predict,
+            laplace_subsample=laplace_subsample,
+            laplace_temperature=laplace_temperature,
         )
 
     def to_yaml(self, filepath: str | Path):

@@ -26,6 +26,8 @@ from deep_uncertainty.models import LogGaussianNN
 from deep_uncertainty.models import NaturalGaussianNN
 from deep_uncertainty.models import NegBinomNN
 from deep_uncertainty.models import PoissonNN
+from deep_uncertainty.models.bayesian_uq.hmc_nn import HMCDoublePoissonNN
+from deep_uncertainty.models.bayesian_uq.laplace_kfac_nn import DoublePoissonKfacLaplaceNN
 from deep_uncertainty.models.bayesian_uq.sgmcmc_nn import SGMCMCDoublePoissonNN
 from deep_uncertainty.models.backbones import DistilBert
 from deep_uncertainty.models.backbones import Identity
@@ -88,6 +90,27 @@ def get_model(config: TrainingConfig, return_initializer: bool = False) -> Discr
             build_params=config.mcmc_build_params,
             beta_scheduler_type=config.beta_scheduler_type,
             beta_scheduler_kwargs=config.beta_scheduler_kwargs,
+        )
+    elif config.head_type == HeadType.DOUBLE_POISSON_HMC:
+        initializer = partialclass(
+            HMCDoublePoissonNN,
+            num_hmc_samples=config.hmc_num_samples,
+            step_size=config.hmc_step_size,
+            num_steps_per_sample=config.hmc_num_steps_per_sample,
+            hmc_burn=config.hmc_burn,
+            prior_std=config.hmc_prior_std,
+            sampler=config.hmc_sampler,
+            thin=config.hmc_thin,
+            beta_scheduler_type=config.beta_scheduler_type,
+            beta_scheduler_kwargs=config.beta_scheduler_kwargs,
+        )
+    elif config.head_type == HeadType.DOUBLE_POISSON_LAPLACE_KFAC:
+        initializer = partialclass(
+            DoublePoissonKfacLaplaceNN,
+            laplace_prior_precision=config.laplace_prior_precision,
+            laplace_n_samples_predict=config.laplace_n_samples_predict,
+            laplace_subsample=config.laplace_subsample,
+            laplace_temperature=config.laplace_temperature,
         )
     elif config.head_type == HeadType.DOUBLE_POISSON_GLM:
         if config.beta_scheduler_type is not None:

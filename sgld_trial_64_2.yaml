@@ -1,0 +1,42 @@
+dataset:
+  input_dim: 35
+  spec: ../length-of-stay/length_of_stay.npz
+  type: tabular
+evaluation:
+  log_dir: logs
+  num_trials: 1
+experiment_name: sgld-trial-64-2
+head_type: double_poisson_sgmcmc
+random_seed: 1998
+training:
+  accelerator: gpu
+  batch_size: 32
+  beta_scheduler:
+    kwargs:
+      beta_0: 1.0
+      beta_1: 1.0
+      last_epoch: -1
+    type: cosine_annealing
+  chkp_dir: checkpoints
+  chkp_freq: 10
+  freeze_backbone: false
+  lr_scheduler:
+    kwargs:
+      T_max: 100
+      eta_min: 0
+      last_epoch: -1
+    type: cosine_annealing
+  mcmc:
+    build_params:
+      lr: 1.6980738939536483e-05
+      temperature: 0.011000774549541324
+    burn_in: 20000 # changed burn in from 10000 to 20000
+    method: sgld
+    n_data: 80000
+    sample_interval: 200
+  num_epochs: 65 # changed num_epochs from 30 to 65
+  optimizer:
+    kwargs:
+      lr: 0.001
+      weight_decay: 1.0e-05
+    type: adam_w

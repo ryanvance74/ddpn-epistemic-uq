@@ -13,6 +13,7 @@ class HeadType(Enum):
     LOG_GAUSSIAN = "log_gaussian"
     POISSON = "poisson"
     DOUBLE_POISSON = "double_poisson"
+    DOUBLE_POISSON_LAPLACE_KFAC = "double_poisson_laplace_kfac"
     NEGATIVE_BINOMIAL = "negative_binomial"
     POISSON_GLM = "poisson_glm"
     NEGATIVE_BINOMIAL_GLM = "negative_binomial_glm"
@@ -21,6 +22,7 @@ class HeadType(Enum):
     LOG_FAITHFUL_GAUSSIAN = "log_faithful_gaussian"
     NATURAL_GAUSSIAN = "natural_gaussian"
     DOUBLE_POISSON_SGMCMC = "double_poisson_sgmcmc"
+    DOUBLE_POISSON_HMC = "double_poisson_hmc"
 
 
 class OptimizerType(Enum):
