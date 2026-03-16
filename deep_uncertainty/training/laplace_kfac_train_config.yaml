@@ -22,7 +22,7 @@ training:
   freeze_backbone: false
   chkp_dir: checkpoints
   chkp_freq: 10
-  num_epochs: 1
+  num_epochs: 25
   optimizer:
     type: adam_w
     kwargs:

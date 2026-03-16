@@ -1,0 +1,42 @@
+dataset:
+  input_dim: 35
+  spec: ../length-of-stay/length_of_stay.npz
+  type: tabular
+evaluation:
+  log_dir: logs
+  num_trials: 1
+experiment_name: hmc-best-long
+head_type: double_poisson_hmc
+random_seed: 1998
+training:
+  accelerator: gpu
+  batch_size: 32
+  beta_scheduler:
+    kwargs:
+      beta_0: 1.0
+      beta_1: 1.0
+      last_epoch: -1
+    type: cosine_annealing
+  chkp_dir: checkpoints
+  chkp_freq: 10
+  freeze_backbone: false
+  hmc:
+    burn: 2000
+    num_samples: 5000
+    num_steps_per_sample: 24
+    prior_std: 0.01970625322332806
+    sampler: hmc
+    step_size: 6.563573728668367e-05
+    thin: 10
+  lr_scheduler:
+    kwargs:
+      T_max: 100
+      eta_min: 0
+      last_epoch: -1
+    type: cosine_annealing
+  num_epochs: 1
+  optimizer:
+    kwargs:
+      lr: 0.001
+      weight_decay: 1.0e-05
+    type: adam_w

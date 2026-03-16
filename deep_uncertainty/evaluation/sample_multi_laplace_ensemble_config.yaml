@@ -1,0 +1,16 @@
+experiment_name: multi-laplace-ensemble
+accelerator: gpu
+batch_size: 32
+member_head_type: double_poisson_laplace_kfac
+n_samples: 100
+members:
+  - /path/to/member_0.ckpt
+  - /path/to/member_1.ckpt
+  - /path/to/member_2.ckpt
+  - /path/to/member_3.ckpt
+  - /path/to/member_4.ckpt
+dataset:
+  type: tabular
+  spec: ../length-of-stay/length_of_stay.npz
+  input_dim: 35
+log_dir: logs

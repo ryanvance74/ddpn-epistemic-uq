@@ -9,13 +9,13 @@ training:
   accelerator: gpu
   batch_size: 32
   hmc:
-    sampler: nuts
-    num_samples: 500
+    sampler: hmc
+    num_samples: 5000
     step_size: 0.0001
     num_steps_per_sample: 30
-    burn: 100
+    burn: 2000
     prior_std: 0.5
-    thin: 10
+    thin: 5
   beta_scheduler:
     type: cosine_annealing
     kwargs:

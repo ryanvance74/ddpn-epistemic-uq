@@ -1,0 +1,39 @@
+dataset:
+  input_dim: 35
+  spec: ../length-of-stay/length_of_stay.npz
+  type: tabular
+evaluation:
+  log_dir: logs
+  num_trials: 1
+experiment_name: laplace-kfac-best
+head_type: double_poisson_laplace_kfac
+random_seed: 1998
+training:
+  accelerator: gpu
+  batch_size: 32
+  beta_scheduler:
+    kwargs:
+      beta_0: 1.0
+      beta_1: 1.0
+      last_epoch: -1
+    type: cosine_annealing
+  chkp_dir: checkpoints
+  chkp_freq: 10
+  freeze_backbone: false
+  laplace:
+    n_samples_predict: 50
+    prior_precision: 1.4169170510109488
+    subsample: 1
+    temperature: 0.5800156821607028
+  lr_scheduler:
+    kwargs:
+      T_max: 25
+      eta_min: 0
+      last_epoch: -1
+    type: cosine_annealing
+  num_epochs: 25
+  optimizer:
+    kwargs:
+      lr: 0.0016586489025448557
+      weight_decay: 1.0e-05
+    type: adam_w

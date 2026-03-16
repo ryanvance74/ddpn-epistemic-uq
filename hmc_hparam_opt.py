@@ -1,15 +1,15 @@
 """
 Bayesian hyperparameter optimization for HMC/NUTS via hamiltorch.
 
-Optimizes: step_size, num_steps_per_sample, prior_std
-Fixed: sampler (nuts), num_samples, burn, thin
+Optimizes: step_size, num_steps_per_sample, prior_std, num_samples
+Fixed: sampler, burn, thin
 
 Evaluates on the validation set from length_of_stay.npz.
 Rejects trials where CRPS is NaN.
 
 Usage:
-    CUDA_VISIBLE_DEVICES=0 python hmc_hparam_opt.py --n-trials 50
-    CUDA_VISIBLE_DEVICES=0 python hmc_hparam_opt.py --sampler hmc --n-trials 50
+    CUDA_VISIBLE_DEVICES=1 python hmc_hparam_opt.py --n-trials 40
+    CUDA_VISIBLE_DEVICES=1 python hmc_hparam_opt.py --sampler hmc --n-trials 40
 """
 
 import argparse
@@ -49,6 +49,7 @@ def make_trial_config(
     num_steps_per_sample: int,
     prior_std: float,
     sampler: str,
+    num_samples: int | None = None,
 ) -> tuple[Path, str]:
     config = copy.deepcopy(base_config)
     experiment_name = f"hmc-bo-trial-{trial_id}"
@@ -59,6 +60,8 @@ def make_trial_config(
     hmc["num_steps_per_sample"] = num_steps_per_sample
     hmc["prior_std"] = prior_std
     hmc["sampler"] = sampler
+    if num_samples is not None:
+        hmc["num_samples"] = num_samples
 
     TEMP_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     config_path = TEMP_CONFIG_DIR / f"hmc_trial_{trial_id}.yaml"
@@ -138,6 +141,7 @@ def log_trial_result(
     val_mae,
     val_crps,
     diverged: bool,
+    num_samples: int = 1000,
     reason: str | None = None,
 ) -> None:
     """Append a human-readable summary of a trial to hmc_output.log."""
@@ -149,6 +153,7 @@ def log_trial_result(
             f"step_size={step_size:.6e} "
             f"L={num_steps_per_sample} "
             f"prior_std={prior_std:.6f} "
+            f"n_samples={num_samples} "
             f"val_mae={val_mae} "
             f"crps={val_crps} "
             f"diverged={diverged}"
@@ -158,41 +163,60 @@ def log_trial_result(
         f.write("\n")
 
 
-def objective(trial: optuna.Trial, base_config: dict, sampler: str) -> float:
-    step_size = trial.suggest_float("step_size", 1e-7, 1e-4, log=True)
-    num_steps_per_sample = trial.suggest_int("num_steps_per_sample", 5, 50)
-    prior_std = trial.suggest_float("prior_std", 0.01, 1.0, log=True)
+def _cleanup_trial(config_path: Path, chkp_dir: Path):
+    """Remove a trial's config file and entire checkpoint directory."""
+    if config_path.exists():
+        config_path.unlink()
+    if chkp_dir.exists():
+        shutil.rmtree(chkp_dir)
+
+
+def objective(
+    trial: optuna.Trial, base_config: dict, sampler: str, best_state: dict
+) -> float:
+    step_size = trial.suggest_float("step_size", 1e-5, 5e-4, log=True)
+    num_steps_per_sample = trial.suggest_int("num_steps_per_sample", 10, 50)
+    prior_std = trial.suggest_float("prior_std", 0.01, 2.0, log=True)
+    num_samples = trial.suggest_categorical("num_samples", [3000, 5000, 8000])
 
     trial_id = trial.number
     print(
         f"\n{'='*60}\n"
         f"Trial {trial_id}: step_size={step_size:.6e}, "
-        f"L={num_steps_per_sample}, prior_std={prior_std:.4f}\n"
+        f"L={num_steps_per_sample}, prior_std={prior_std:.4f}, "
+        f"num_samples={num_samples}\n"
         f"{'='*60}"
     )
 
     config_path, experiment_name = make_trial_config(
-        base_config, trial_id, step_size, num_steps_per_sample, prior_std, sampler
+        base_config, trial_id, step_size, num_steps_per_sample, prior_std, sampler,
+        num_samples=num_samples,
     )
     snake_name = experiment_name.replace("-", "_")
     chkp_dir = CHECKPOINT_BASE / snake_name / "version_0"
     chkp_path = chkp_dir / "last.ckpt"
 
+    log_kwargs = dict(
+        trial_id=trial_id,
+        step_size=step_size,
+        num_steps_per_sample=num_steps_per_sample,
+        prior_std=prior_std,
+        sampler=sampler,
+        num_samples=num_samples,
+    )
+
     success, diverged = run_training(config_path)
     if not success or not chkp_path.exists():
-        print(f"Trial {trial_id}: Training failed or checkpoint nsot found.")
+        print(f"Trial {trial_id}: Training failed or checkpoint not found.")
         log_trial_result(
-            trial_id=trial_id,
-            step_size=step_size,
-            num_steps_per_sample=num_steps_per_sample,
-            prior_std=prior_std,
-            sampler=sampler,
+            **log_kwargs,
             status="train_fail_or_missing_ckpt",
             val_mae=float("inf"),
             val_crps=float("nan"),
             diverged=diverged,
             reason="training_failed_or_checkpoint_missing",
         )
+        _cleanup_trial(config_path, chkp_dir)
         return float("inf")
 
     try:
@@ -200,17 +224,14 @@ def objective(trial: optuna.Trial, base_config: dict, sampler: str) -> float:
     except Exception as e:
         print(f"Trial {trial_id}: Evaluation failed: {e}")
         log_trial_result(
-            trial_id=trial_id,
-            step_size=step_size,
-            num_steps_per_sample=num_steps_per_sample,
-            prior_std=prior_std,
-            sampler=sampler,
+            **log_kwargs,
             status="eval_fail",
             val_mae=float("inf"),
             val_crps=float("nan"),
             diverged=diverged,
             reason=f"eval_error:{e}",
         )
+        _cleanup_trial(config_path, chkp_dir)
         return float("inf")
 
     val_mae = metrics.get("test_mae", float("inf"))
@@ -219,33 +240,19 @@ def objective(trial: optuna.Trial, base_config: dict, sampler: str) -> float:
     if _is_bad(val_crps):
         print(f"Trial {trial_id}: CRPS is {val_crps} — rejecting trial.")
         log_trial_result(
-            trial_id=trial_id,
-            step_size=step_size,
-            num_steps_per_sample=num_steps_per_sample,
-            prior_std=prior_std,
-            sampler=sampler,
-            status="reject_bad_crps",
-            val_mae=val_mae,
-            val_crps=val_crps,
-            diverged=diverged,
-            reason="bad_crps",
+            **log_kwargs, status="reject_bad_crps",
+            val_mae=val_mae, val_crps=val_crps, diverged=diverged, reason="bad_crps",
         )
+        _cleanup_trial(config_path, chkp_dir)
         return float("inf")
 
     if _is_bad(val_mae):
         print(f"Trial {trial_id}: val_mae is {val_mae} — rejecting trial.")
         log_trial_result(
-            trial_id=trial_id,
-            step_size=step_size,
-            num_steps_per_sample=num_steps_per_sample,
-            prior_std=prior_std,
-            sampler=sampler,
-            status="reject_bad_val_mae",
-            val_mae=val_mae,
-            val_crps=val_crps,
-            diverged=diverged,
-            reason="bad_val_mae",
+            **log_kwargs, status="reject_bad_val_mae",
+            val_mae=val_mae, val_crps=val_crps, diverged=diverged, reason="bad_val_mae",
         )
+        _cleanup_trial(config_path, chkp_dir)
         return float("inf")
 
     print(f"Trial {trial_id}: val_mae={val_mae:.6f}, crps={val_crps:.6f}")
@@ -264,16 +271,23 @@ def objective(trial: optuna.Trial, base_config: dict, sampler: str) -> float:
     with open(trial_log_dir / "hparams.yaml", "w") as f:
         yaml.dump(hparams, f)
 
-    if chkp_dir.exists():
+    if val_mae < best_state["val_mae"]:
+        print(f"Trial {trial_id}: NEW BEST (val_mae={val_mae:.6f}, prev={best_state['val_mae']:.6f})")
+        old_config = best_state.get("config_path")
+        old_chkp = best_state.get("chkp_dir")
+        if old_config is not None:
+            _cleanup_trial(old_config, old_chkp)
+        best_state["val_mae"] = val_mae
+        best_state["config_path"] = config_path
+        best_state["chkp_dir"] = chkp_dir
+        # Keep only last.ckpt, remove epoch checkpoints
         for ckpt in chkp_dir.glob("epoch=*.ckpt"):
             ckpt.unlink()
+    else:
+        _cleanup_trial(config_path, chkp_dir)
 
     log_trial_result(
-        trial_id=trial_id,
-        step_size=step_size,
-        num_steps_per_sample=num_steps_per_sample,
-        prior_std=prior_std,
-        sampler=sampler,
+        **log_kwargs,
         status="ok",
         val_mae=val_mae,
         val_crps=val_crps,
@@ -285,7 +299,7 @@ def objective(trial: optuna.Trial, base_config: dict, sampler: str) -> float:
 
 def main():
     parser = argparse.ArgumentParser(description="Bayesian HPO for HMC/NUTS")
-    parser.add_argument("--sampler", type=str, choices=["hmc", "nuts"], default="nuts")
+    parser.add_argument("--sampler", type=str, choices=["hmc", "nuts"], default="hmc")
     parser.add_argument("--n-trials", type=int, default=50)
     parser.add_argument("--study-name", type=str, default=None)
     args = parser.parse_args()
@@ -298,20 +312,27 @@ def main():
     tpe = optuna.samplers.TPESampler(seed=42)
     study = optuna.create_study(study_name=study_name, sampler=tpe, direction="minimize")
 
-    # Seed with a random configuration within the valid ranges
-    step_size_seed = 10 ** random.uniform(-7.0, -4.0)  # [1e-7, 1e-4] log-uniform
-    num_steps_seed = random.randint(5, 50)  # inclusive
-    prior_std_seed = 10 ** random.uniform(-2.0, 0.0)  # [0.01, 1.0] log-uniform
+    # Seed with best HMC configs from prior runs (val_mae 0.53-0.57 with 1000 samples).
+    # Test with more samples to improve posterior coverage.
     study.enqueue_trial(
-        {
-            "step_size": step_size_seed,
-            "num_steps_per_sample": num_steps_seed,
-            "prior_std": prior_std_seed,
-        }
+        {"step_size": 4.88e-5, "num_steps_per_sample": 30, "prior_std": 0.039, "num_samples": 5000}
+    )
+    study.enqueue_trial(
+        {"step_size": 6.56e-5, "num_steps_per_sample": 24, "prior_std": 0.020, "num_samples": 5000}
+    )
+    study.enqueue_trial(
+        {"step_size": 4.88e-5, "num_steps_per_sample": 30, "prior_std": 0.039, "num_samples": 8000}
+    )
+    study.enqueue_trial(
+        {"step_size": 3.76e-5, "num_steps_per_sample": 31, "prior_std": 0.073, "num_samples": 5000}
+    )
+    study.enqueue_trial(
+        {"step_size": 6.56e-5, "num_steps_per_sample": 24, "prior_std": 0.020, "num_samples": 8000}
     )
 
+    best_state = {"val_mae": float("inf"), "config_path": None, "chkp_dir": None}
     study.optimize(
-        lambda trial: objective(trial, base_config, sampler),
+        lambda trial: objective(trial, base_config, sampler, best_state),
         n_trials=args.n_trials,
     )
 
@@ -332,6 +353,7 @@ def main():
         num_steps_per_sample=best["num_steps_per_sample"],
         prior_std=best["prior_std"],
         sampler=sampler,
+        num_samples=best.get("num_samples"),
     )
     final_path = PROJECT_ROOT / f"{sampler}_best_config.yaml"
     shutil.copy(best_config_path, final_path)
@@ -343,14 +365,15 @@ def main():
 
     print(f"\nBest config saved to: {final_path}")
 
-    print(f"\n{'Trial':>6} | {'step_size':>12} | {'L':>4} | {'prior_std':>10} | {'val_mae':>10}")
-    print("-" * 55)
+    print(f"\n{'Trial':>6} | {'step_size':>12} | {'L':>4} | {'prior_std':>10} | {'n_samples':>9} | {'val_mae':>10}")
+    print("-" * 70)
     for t in study.trials:
         if t.value is not None and t.value < float("inf"):
             print(
                 f"{t.number:>6} | {t.params['step_size']:>12.6e} | "
                 f"{t.params['num_steps_per_sample']:>4} | "
-                f"{t.params['prior_std']:>10.4f} | {t.value:>10.6f}"
+                f"{t.params['prior_std']:>10.4f} | "
+                f"{t.params.get('num_samples', 'N/A'):>9} | {t.value:>10.6f}"
             )
 
 

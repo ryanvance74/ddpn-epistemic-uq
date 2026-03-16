@@ -43,6 +43,9 @@ def main(config: TrainingConfig):
         )
         trainer.fit(model=model, datamodule=datamodule)
 
+        if hasattr(model, "laplace") and model.laplace is not None:
+            trainer.save_checkpoint(chkp_dir / "last.ckpt")
+
 
 def parse_args() -> Namespace:
     parser = ArgumentParser()

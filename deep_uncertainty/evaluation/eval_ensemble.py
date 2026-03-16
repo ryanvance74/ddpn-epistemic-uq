@@ -11,6 +11,7 @@ from deep_uncertainty.models.ensembles import FaithfulGaussianMixtureNN
 from deep_uncertainty.models.ensembles import GaussianMixtureNN
 from deep_uncertainty.models.ensembles import LogFaithfulGaussianMixtureNN
 from deep_uncertainty.models.ensembles import LogGaussianMixtureNN
+from deep_uncertainty.models.ensembles import MultiLaplaceMixtureNN
 from deep_uncertainty.models.ensembles import NaturalGaussianMixtureNN
 from deep_uncertainty.models.ensembles import NegBinomMixtureNN
 from deep_uncertainty.models.ensembles import PoissonMixtureNN
@@ -41,6 +42,8 @@ def main(config_path: str):
         ensemble = LogFaithfulGaussianMixtureNN.from_config(config)
     elif config.member_head_type == HeadType.NATURAL_GAUSSIAN:
         ensemble = NaturalGaussianMixtureNN.from_config(config)
+    elif config.member_head_type == HeadType.DOUBLE_POISSON_LAPLACE_KFAC:
+        ensemble = MultiLaplaceMixtureNN.from_config(config)
     elif config.member_head_type in (HeadType.DOUBLE_POISSON, HeadType.DOUBLE_POISSON_GLM):
         ensemble = DoublePoissonMixtureNN.from_config(config)
     elif config.member_head_type in (HeadType.POISSON, HeadType.POISSON_GLM):

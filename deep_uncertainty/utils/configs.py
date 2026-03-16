@@ -87,6 +87,7 @@ class TrainingConfig:
         laplace_n_samples_predict: int | None = None,
         laplace_subsample: int | None = None,
         laplace_temperature: float | None = None,
+        laplace_subset_of_weights: str | None = None,
     ):
         self.experiment_name = experiment_name
         self.accelerator_type = accelerator_type
@@ -131,6 +132,7 @@ class TrainingConfig:
         self.laplace_n_samples_predict = laplace_n_samples_predict
         self.laplace_subsample = laplace_subsample
         self.laplace_temperature = laplace_temperature
+        self.laplace_subset_of_weights = laplace_subset_of_weights
 
     @staticmethod
     def from_yaml(config_path: str | Path) -> TrainingConfig:
@@ -213,11 +215,13 @@ class TrainingConfig:
             laplace_n_samples_predict = laplace_dict.get("n_samples_predict", 50)
             laplace_subsample = laplace_dict.get("subsample", 1)
             laplace_temperature = laplace_dict.get("temperature", 1.0)
+            laplace_subset_of_weights = laplace_dict.get("subset_of_weights", "all")
         else:
             laplace_prior_precision = None
             laplace_n_samples_predict = None
             laplace_subsample = None
             laplace_temperature = None
+            laplace_subset_of_weights = None
 
         if head_type == HeadType.DOUBLE_POISSON_LAPLACE_KFAC and laplace_dict is None:
             raise ValueError(
@@ -297,6 +301,7 @@ class TrainingConfig:
             laplace_n_samples_predict=laplace_n_samples_predict,
             laplace_subsample=laplace_subsample,
             laplace_temperature=laplace_temperature,
+            laplace_subset_of_weights=laplace_subset_of_weights,
         )
 
     def to_yaml(self, filepath: str | Path):

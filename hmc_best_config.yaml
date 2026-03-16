@@ -23,10 +23,10 @@ training:
   hmc:
     burn: 500
     num_samples: 1000
-    num_steps_per_sample: 40
-    prior_std: 0.041946429702150935
+    num_steps_per_sample: 24
+    prior_std: 0.01970625322332806
     sampler: hmc
-    step_size: 1.522556975223014e-07
+    step_size: 6.563573728668367e-05
     thin: 10
   lr_scheduler:
     kwargs:
