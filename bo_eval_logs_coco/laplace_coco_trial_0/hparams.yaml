@@ -1,0 +1,3 @@
+lr: 0.001
+prior_precision: 1.0
+temperature: 1.0

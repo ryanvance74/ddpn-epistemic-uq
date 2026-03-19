@@ -1,0 +1,14 @@
+accelerator: gpu
+batch_size: 256
+dataset:
+  spec: coco_people
+  type: image
+experiment_name: ddpn_ensemble
+log_dir: results/coco-people/ensembles
+member_head_type: double_poisson
+members:
+- chkp/coco-people/ddpn/version_0/best_loss.ckpt
+- chkp/coco-people/ddpn/version_1/best_loss.ckpt
+- chkp/coco-people/ddpn/version_2/best_loss.ckpt
+- chkp/coco-people/ddpn/version_3/best_loss.ckpt
+- chkp/coco-people/ddpn/version_4/best_loss.ckpt

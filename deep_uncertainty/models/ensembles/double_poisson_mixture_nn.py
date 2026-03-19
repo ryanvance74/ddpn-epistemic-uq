@@ -71,8 +71,8 @@ class DoublePoissonMixtureNN(
 
         for path in checkpoint_paths:
             try:
-                members.append(DoublePoissonNN.load_from_checkpoint(path))
+                members.append(DoublePoissonNN.load_from_checkpoint(path, weights_only=False))
             except Exception:
-                members.append(DoublePoissonHomoscedasticNN.load_from_checkpoint(path))
+                members.append(DoublePoissonHomoscedasticNN.load_from_checkpoint(path, weights_only=False))
 
         return cls(members=members)

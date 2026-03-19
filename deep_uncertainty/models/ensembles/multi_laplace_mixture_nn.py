@@ -28,11 +28,15 @@ class MultiLaplaceMixtureNN(DoublePoissonMixtureNN):
         variances = []
 
         for member in self.members:
-            # Shape: (samples_per_member, batch, 2)
+            # Prefer shape: (samples_per_member, batch, 2), but some paths may
+            # return just (batch, 2). Normalize to always have a leading
+            # sample dimension.
             samples = member.predict_samples(x, n_samples=samples_per_member)
+            if samples.dim() == 2:
+                samples = samples.unsqueeze(0)
             mu_s = samples[..., 0].clamp(min=1e-4, max=500)
             phi_s = samples[..., 1].clamp(min=1e-4, max=500)
-            for i in range(samples_per_member):
+            for i in range(mu_s.shape[0]):
                 mu_i, phi_i = mu_s[i], phi_s[i]
                 means.append(mu_i)
                 variances.append(mu_i / phi_i)
@@ -53,8 +57,12 @@ class MultiLaplaceMixtureNN(DoublePoissonMixtureNN):
 
     @classmethod
     def from_config(cls, config):
+        # weights_only=False: checkpoints may contain custom classes (e.g. ViT) and
+        # must be unpickled; we only load from trusted project checkpoints.
         members = [
-            DoublePoissonKfacLaplaceNN.load_from_checkpoint(p)
+            DoublePoissonKfacLaplaceNN.load_from_checkpoint(
+                p, weights_only=False, map_location="cpu"
+            )
             for p in config.members
         ]
         n_samples = config.source_dict.get("n_samples", 100)

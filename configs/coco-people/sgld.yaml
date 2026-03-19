@@ -10,16 +10,16 @@ training:
   precision: bf16-mixed
   chkp_dir: chkp/coco-people
   chkp_freq: 10
-  num_epochs: 30
+  num_epochs: 10
   freeze_backbone: false
   mcmc:
-    burn_in: 10000
-    sample_interval: 200
+    burn_in: 2000
+    sample_interval: 100
     n_data: 44880
     method: sgld
     build_params:
-      lr: 1.698e-05
-      temperature: 0.011
+      lr: 1.698e-07
+      temperature: 0.5
   optimizer:
     type: adam_w
     kwargs:

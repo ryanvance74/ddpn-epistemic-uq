@@ -1,0 +1,13 @@
+experiment_name: ddpn_laplace_ensemble_3
+accelerator: gpu
+batch_size: 256
+member_head_type: double_poisson_laplace_kfac
+members:
+  - chkp/coco-people/ddpn_laplace/version_0/last.ckpt
+  - chkp/coco-people/ddpn_laplace/version_1/last.ckpt
+  - chkp/coco-people/ddpn_laplace/version_2/last.ckpt
+dataset:
+  type: image
+  spec: coco_people
+log_dir: results/coco-people/ensembles
+

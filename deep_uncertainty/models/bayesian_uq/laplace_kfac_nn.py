@@ -64,8 +64,11 @@ class DoublePoissonKfacLaplaceNN(DoublePoissonNN):
             temperature=self.laplace_temperature,
         )
 
+        device = next(self.parameters()).device
+
         class _Ensure2DTargets:
-            """Wraps a DataLoader so that 1-D targets become (N, 1)."""
+            """Wrap a DataLoader so targets are 2D and batch is on model device."""
+
             def __init__(self, loader):
                 self._loader = loader
                 self.dataset = loader.dataset
@@ -73,6 +76,10 @@ class DoublePoissonKfacLaplaceNN(DoublePoissonNN):
             def __iter__(self):
                 for batch in self._loader:
                     x, y = batch[0], batch[1]
+                    # Laplace runs outside Lightning's device-transfer loop, so
+                    # explicitly move data to the model's current device.
+                    x = x.to(device, non_blocking=True) if isinstance(x, torch.Tensor) else x
+                    y = y.to(device, non_blocking=True) if isinstance(y, torch.Tensor) else y
                     if y.ndim == 1:
                         y = y.unsqueeze(-1)
                     yield (x, y, *batch[2:]) if len(batch) > 2 else (x, y)
@@ -82,14 +89,29 @@ class DoublePoissonKfacLaplaceNN(DoublePoissonNN):
 
         wrapped_loader = _Ensure2DTargets(train_loader)
 
+        print("[Laplace] starting fit (subsample =", self.laplace_subsample, ")")
         if self.laplace_subsample <= 1:
-            self.laplace.fit(wrapped_loader)
+            self.laplace.fit(wrapped_loader, progress_bar=True)
         else:
             subsampled_batches = []
             for i, batch in enumerate(wrapped_loader):
                 if i % self.laplace_subsample == 0:
                     subsampled_batches.append(batch)
-            self.laplace.fit(subsampled_batches)
+            # Wrap subsampled list in a minimal object with a dataset attribute for Laplace
+            class _SubsampledLoader:
+                def __init__(self, batches, dataset):
+                    self._batches = batches
+                    self.dataset = dataset
+
+                def __iter__(self):
+                    return iter(self._batches)
+
+                def __len__(self):
+                    return len(self._batches)
+
+            subsampled_loader = _SubsampledLoader(subsampled_batches, wrapped_loader.dataset)
+            self.laplace.fit(subsampled_loader, progress_bar=True)
+        print("[Laplace] finished fit")
 
     def _sync_laplace_device(self) -> None:
         """Move Laplace posterior internals to the model's current device.

@@ -1,0 +1,39 @@
+dataset:
+  spec: coco_people
+  type: image
+evaluation:
+  log_dir: logs/coco-people/laplace-kfac
+  num_trials: 1
+experiment_name: laplace-coco-bo-trial-47
+head_type: double_poisson_laplace_kfac
+random_seed: 1998
+training:
+  accelerator: gpu
+  batch_size: 32
+  beta_scheduler:
+    kwargs:
+      beta_0: 1.0
+      beta_1: 1.0
+      last_epoch: -1
+    type: cosine_annealing
+  chkp_dir: checkpoints/coco-people
+  chkp_freq: 10
+  freeze_backbone: true
+  laplace:
+    n_samples_predict: 100
+    prior_precision: 81.16278694895266
+    subsample: 1
+    temperature: 0.5136608420368519
+  lr_scheduler:
+    kwargs:
+      T_max: 10
+      eta_min: 0
+      last_epoch: -1
+    type: cosine_annealing
+  num_epochs: 10
+  optimizer:
+    kwargs:
+      lr: 0.000254187445130476
+      weight_decay: 0.001
+    type: adam_w
+  precision: bf16-mixed
