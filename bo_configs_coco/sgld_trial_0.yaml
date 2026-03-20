@@ -9,19 +9,12 @@ head_type: double_poisson_sgmcmc
 random_seed: 1998
 training:
   accelerator: gpu
-  batch_size: 32
-  beta_scheduler:
-    kwargs:
-      beta_0: 1.0
-      beta_1: 1.0
-      last_epoch: -1
-    type: cosine_annealing
+  batch_size: 64
   chkp_dir: chkp/coco-people
   chkp_freq: 10
-  freeze_backbone: false
   lr_scheduler:
     kwargs:
-      T_max: 30
+      T_max: 10
       eta_min: 0
       last_epoch: -1
     type: cosine_annealing

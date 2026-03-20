@@ -34,7 +34,7 @@ class SGMCMCDoublePoissonNN(DoublePoissonBayesianNN):
             print(f"Step {self.mcmc_step}: max|param|={max_abs:.6f}")
 
         if self.mcmc_step > self.burn_in and self.mcmc_step % self.sample_interval == 0:
-            current_params = {k: v.detach().clone() for k, v in self.posterior_state.params.items()}
+            current_params = {k: v.detach().clone().cpu() for k, v in self.posterior_state.params.items()}
             self.samples.append(current_params)
             print(f"Saved {len(self.samples)} SGMCMC samples.")
         self.mcmc_step += 1
@@ -48,7 +48,8 @@ class SGMCMCDoublePoissonNN(DoublePoissonBayesianNN):
         """
         if not self.samples:
             return {k: v.detach().clone() for k, v in self.named_parameters()}
-        trainable_params = self.samples[i % len(self.samples)]
+        device = next(self.parameters()).device
+        trainable_params = {k: v.to(device) for k, v in self.samples[i % len(self.samples)].items()}
         return {**self._frozen_params, **trainable_params}
     
     def _log_posterior(self, params, batch):

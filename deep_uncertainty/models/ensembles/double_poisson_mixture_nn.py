@@ -51,13 +51,19 @@ class DoublePoissonMixtureNN(
 
     def _update_test_metrics(self, y_hat: tuple[torch.Tensor, torch.Tensor], y: torch.Tensor):
         probabilities, uncertainties = y_hat
+        # Sanitize NaN/Inf (e.g. from Laplace last_N with unstable prec → DoublePoisson PMF)
+        probabilities = torch.nan_to_num(probabilities, nan=0.0, posinf=0.0, neginf=0.0)
+        row_sum = probabilities.sum(dim=1, keepdim=True)
+        uniform = torch.ones_like(probabilities) / self.max_value
+        probabilities = torch.where(row_sum >= 1e-10, probabilities / row_sum, uniform)
+
         preds = probabilities.argmax(dim=1)
         targets = y.flatten()
 
         support = torch.arange(self.max_value, device=self.device)
         mu = (probabilities * support).sum(dim=1)
         var = (probabilities * (support.unsqueeze(1) - mu).transpose(0, 1) ** 2).sum(dim=1)
-        precision = 1 / var
+        precision = 1 / var.clamp(min=1e-6)
 
         self.rmse.update(preds, targets)
         self.mae.update(preds, targets)

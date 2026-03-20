@@ -1,0 +1,37 @@
+dataset:
+  spec: coco_people
+  type: image
+evaluation:
+  log_dir: logs/coco-people
+  num_trials: 1
+experiment_name: sgld_head_only_bo-trial-8
+head_type: double_poisson_sgmcmc
+random_seed: 1998
+training:
+  accelerator: gpu
+  batch_size: 64
+  chkp_dir: chkp/coco-people
+  chkp_freq: 10
+  freeze_backbone: true
+  lr_scheduler:
+    kwargs:
+      T_max: 10
+      eta_min: 0
+      last_epoch: -1
+    type: cosine_annealing
+  mcmc:
+    build_params:
+      lr: 5.337032762603946e-08
+      temperature: 0.256847973343822
+    burn_in: 2000
+    init_from_checkpoint: chkp/coco-people/ddpn/version_0/best_loss.ckpt
+    method: sgld
+    n_data: 44880
+    sample_interval: 100
+  num_epochs: 10
+  optimizer:
+    kwargs:
+      lr: 0.0001
+      weight_decay: 0.001
+    type: adam_w
+  precision: bf16-mixed

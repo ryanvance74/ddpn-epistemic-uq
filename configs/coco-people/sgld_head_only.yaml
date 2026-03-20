@@ -1,0 +1,42 @@
+# SGLD with frozen backbone: load pretrained DDPN, freeze backbone, run SGLD only on head.
+# 1. Train DDPN: python -m deep_uncertainty.training.train_model --config configs/coco-people/ddpn.yaml
+# 2. Train SGLD (head only): python -m deep_uncertainty.training.train_model --config configs/coco-people/sgld_head_only.yaml
+#
+# Use {trial} in init_from_checkpoint to load from version_{trial} of the DDPN run.
+experiment_name: sgld_head_only
+random_seed: 1998
+head_type: double_poisson_sgmcmc
+dataset:
+  type: image
+  spec: coco_people
+training:
+  accelerator: gpu
+  batch_size: 64
+  freeze_backbone: true
+  chkp_dir: chkp/coco-people
+  chkp_freq: 10
+  num_epochs: 10
+  precision: bf16-mixed
+  mcmc:
+    burn_in: 2000
+    sample_interval: 100
+    n_data: 44880
+    method: sgld
+    init_from_checkpoint: chkp/coco-people/ddpn/version_{trial}/best_loss.ckpt
+    build_params:
+      lr: 1.698e-07
+      temperature: 0.5
+  optimizer:
+    type: adam_w
+    kwargs:
+      lr: 0.0001
+      weight_decay: 0.001
+  lr_scheduler:
+    type: cosine_annealing
+    kwargs:
+      T_max: 10
+      eta_min: 0
+      last_epoch: -1
+evaluation:
+  num_trials: 1
+  log_dir: logs/coco-people

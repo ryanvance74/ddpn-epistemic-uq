@@ -76,6 +76,7 @@ class TrainingConfig:
         mcmc_n_data: int | None = None,
         mcmc_method: str | None = None,
         mcmc_build_params: dict | None = None,
+        mcmc_init_from_checkpoint: str | Path | None = None,
         hmc_num_samples: int | None = None,
         hmc_step_size: float | None = None,
         hmc_num_steps_per_sample: int | None = None,
@@ -88,6 +89,7 @@ class TrainingConfig:
         laplace_subsample: int | None = None,
         laplace_temperature: float | None = None,
         laplace_subset_of_weights: str | None = None,
+        laplace_curvature: str | None = None,
     ):
         self.experiment_name = experiment_name
         self.accelerator_type = accelerator_type
@@ -119,6 +121,7 @@ class TrainingConfig:
         self.mcmc_n_data = mcmc_n_data
         self.mcmc_method = mcmc_method
         self.mcmc_build_params = mcmc_build_params
+        self.mcmc_init_from_checkpoint = mcmc_init_from_checkpoint
         # HMC-specific hyperparameters (used for hamiltorch HMC models)
         self.hmc_num_samples = hmc_num_samples
         self.hmc_step_size = hmc_step_size
@@ -127,12 +130,13 @@ class TrainingConfig:
         self.hmc_prior_std = hmc_prior_std
         self.hmc_sampler = hmc_sampler
         self.hmc_thin = hmc_thin
-        # Laplace-specific hyperparameters (KFAC Laplace)
+        # Laplace-specific hyperparameters (Posteriors Laplace)
         self.laplace_prior_precision = laplace_prior_precision
         self.laplace_n_samples_predict = laplace_n_samples_predict
         self.laplace_subsample = laplace_subsample
         self.laplace_temperature = laplace_temperature
         self.laplace_subset_of_weights = laplace_subset_of_weights
+        self.laplace_curvature = laplace_curvature
 
     @staticmethod
     def from_yaml(config_path: str | Path) -> TrainingConfig:
@@ -166,15 +170,16 @@ class TrainingConfig:
             mcmc_burn_in = mcmc_dict["burn_in"]
             mcmc_sample_interval = mcmc_dict["sample_interval"]
             mcmc_n_data = mcmc_dict["n_data"]
-            # Distinguishes between SGLD and SGHMC
             mcmc_method = mcmc_dict.get("method")
             mcmc_build_params = mcmc_dict["build_params"]
+            mcmc_init_from_checkpoint = mcmc_dict.get("init_from_checkpoint")
         else:
             mcmc_burn_in = None
             mcmc_sample_interval = None
             mcmc_n_data = None
             mcmc_method = None
             mcmc_build_params = None
+            mcmc_init_from_checkpoint = None
 
         # Validate that method is provided when using double_poisson_sgmcmc head type
         if head_type == HeadType.DOUBLE_POISSON_SGMCMC and mcmc_method is None:
@@ -208,7 +213,7 @@ class TrainingConfig:
                 "specified under 'training'."
             )
 
-        # Laplace (KFAC) hyperparameters
+        # Laplace (Posteriors) hyperparameters
         laplace_dict = training_dict.get("laplace")
         if laplace_dict is not None:
             laplace_prior_precision = laplace_dict.get("prior_precision", 1.0)
@@ -216,12 +221,14 @@ class TrainingConfig:
             laplace_subsample = laplace_dict.get("subsample", 1)
             laplace_temperature = laplace_dict.get("temperature", 1.0)
             laplace_subset_of_weights = laplace_dict.get("subset_of_weights", "all")
+            laplace_curvature = laplace_dict.get("curvature", "diag_fisher")
         else:
             laplace_prior_precision = None
             laplace_n_samples_predict = None
             laplace_subsample = None
             laplace_temperature = None
             laplace_subset_of_weights = None
+            laplace_curvature = None
 
         if head_type == HeadType.DOUBLE_POISSON_LAPLACE_KFAC and laplace_dict is None:
             raise ValueError(
@@ -290,6 +297,7 @@ class TrainingConfig:
             mcmc_n_data=mcmc_n_data,
             mcmc_method=mcmc_method,
             mcmc_build_params=mcmc_build_params,
+            mcmc_init_from_checkpoint=mcmc_init_from_checkpoint,
             hmc_num_samples=hmc_num_samples,
             hmc_step_size=hmc_step_size,
             hmc_num_steps_per_sample=hmc_num_steps_per_sample,
@@ -302,6 +310,7 @@ class TrainingConfig:
             laplace_subsample=laplace_subsample,
             laplace_temperature=laplace_temperature,
             laplace_subset_of_weights=laplace_subset_of_weights,
+            laplace_curvature=laplace_curvature,
         )
 
     def to_yaml(self, filepath: str | Path):

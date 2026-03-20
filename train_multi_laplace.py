@@ -15,6 +15,10 @@ Usage:
     CUDA_VISIBLE_DEVICES=0 python train_multi_laplace.py --config configs/coco-people/multi_laplace.yaml --fit-laplace-from-ddpn
     # Custom DDPN directory:
     python train_multi_laplace.py --config configs/coco-people/multi_laplace.yaml --fit-laplace-from-ddpn --ddpn-chkp-dir chkp/coco-people/ddpn
+
+    # Train 5 DDPNs from scratch with beta 1.0, then fit Laplace (two-step flow):
+    CUDA_VISIBLE_DEVICES=0 python train_multi_laplace.py --config configs/coco-people/multi_laplace.yaml --train-ddpn-members
+    CUDA_VISIBLE_DEVICES=0 python train_multi_laplace.py --config configs/coco-people/multi_laplace.yaml --fit-laplace-from-ddpn
 """
 
 import argparse
@@ -78,30 +82,39 @@ def train_member(config: TrainingConfig, seed: int, member_idx: int) -> Path:
     trainer.fit(model=model, datamodule=datamodule)
 
     chkp_path = chkp_dir / "last.ckpt"
-    if hasattr(model, "laplace") and model.laplace is not None:
+    has_laplace = (hasattr(model, "laplace_state") and model.laplace_state is not None) or (
+        hasattr(model, "laplace") and model.laplace is not None
+    )
+    if has_laplace:
         trainer.save_checkpoint(str(chkp_path))
 
     return chkp_path
 
 
 def evaluate_ensemble(member_paths: list[Path], config: TrainingConfig):
-    """Load all members and evaluate as a multi-Laplace ensemble on CPU."""
+    """Load all members and evaluate as a multi-Laplace ensemble."""
+    device = "cuda" if torch.cuda.is_available() else "cpu"
     members = []
     for i, p in enumerate(member_paths):
         member = DoublePoissonKfacLaplaceNN.load_from_checkpoint(
-            str(p), weights_only=False, map_location="cpu",
+            str(p), weights_only=False, map_location=device,
         )
         member.eval()
+        member.to(device)
         members.append(member)
-        print(f"  Loaded member {i}: laplace={member.laplace is not None}")
+        has_laplace = (hasattr(member, "laplace_state") and member.laplace_state is not None) or (
+            hasattr(member, "laplace") and member.laplace is not None
+        )
+        print(f"  Loaded member {i}: laplace={has_laplace}")
 
     ensemble = MultiLaplaceMixtureNN(members=members, n_samples=N_SAMPLES_ENSEMBLE)
+    ensemble.to(device)
 
     datamodule = get_datamodule(config.dataset_type, config.dataset_spec, config.batch_size)
     datamodule.setup(stage="test")
 
     evaluator = L.Trainer(
-        accelerator="cpu",
+        accelerator="gpu" if torch.cuda.is_available() else "cpu",
         enable_model_summary=False,
         enable_progress_bar=True,
         logger=False,
@@ -130,6 +143,63 @@ def _ddpn_checkpoint_path(ddpn_chkp_dir: Path, member_idx: int) -> Path:
         f"No DDPN checkpoint found for member {member_idx} in {version_dir} "
         "(looked for best_loss.ckpt, last.ckpt)"
     )
+
+
+def train_ddpn_members(config: TrainingConfig, ddpn_chkp_dir: Path) -> None:
+    """Train 5 DDPNs from scratch with beta 1.0, saving to ddpn_chkp_dir/version_{0,1,...}."""
+    import copy
+    import tempfile
+    ddpn_config_dict = copy.deepcopy(config.source_dict)
+    ddpn_config_dict["head_type"] = "double_poisson"
+    training = ddpn_config_dict.setdefault("training", {})
+    training["beta_scheduler"] = {
+        "type": "cosine_annealing",
+        "kwargs": {"beta_0": 1.0, "beta_1": 1.0, "last_epoch": -1},
+    }
+    training.pop("laplace", None)  # DDPN doesn't use Laplace
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
+        yaml.dump(ddpn_config_dict, f)
+        tmp_path = f.name
+    try:
+        ddpn_config = TrainingConfig.from_yaml(tmp_path)
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
+    ddpn_config.chkp_dir = ddpn_chkp_dir
+    if not Path(ddpn_config.chkp_dir).is_absolute():
+        ddpn_config.chkp_dir = PROJECT_ROOT / ddpn_config.chkp_dir
+
+    print("=" * 60)
+    print("Training 5 DDPNs from scratch (beta 1.0)")
+    print(f"  Dataset: {config.dataset_spec}")
+    print(f"  Output dir: {ddpn_chkp_dir}")
+    print(f"  Seeds: {SEEDS}")
+    print("=" * 60)
+
+    for i, seed in enumerate(SEEDS):
+        fix_random_seed(seed)
+        datamodule = get_datamodule(ddpn_config.dataset_type, ddpn_config.dataset_spec, ddpn_config.batch_size)
+        model = get_model(ddpn_config)
+        version_dir = ddpn_chkp_dir / f"version_{i}"
+        version_dir.mkdir(parents=True, exist_ok=True)
+        chkp_callbacks = get_chkp_callbacks(version_dir, ddpn_config.chkp_freq)
+        trainer = L.Trainer(
+            accelerator=ddpn_config.accelerator_type.value,
+            min_epochs=ddpn_config.num_epochs,
+            max_epochs=ddpn_config.num_epochs,
+            log_every_n_steps=5,
+            check_val_every_n_epoch=max(1, math.ceil(ddpn_config.num_epochs / 200)),
+            enable_model_summary=False,
+            callbacks=chkp_callbacks,
+            logger=False,
+            precision=ddpn_config.precision,
+            accumulate_grad_batches=ddpn_config.accumulate_grad_batches,
+        )
+        trainer.fit(model=model, datamodule=datamodule)
+        out_ckpt = version_dir / "last.ckpt"
+        if not out_ckpt.exists():
+            trainer.save_checkpoint(str(out_ckpt))
+        print(f"  Saved DDPN member {i} to {out_ckpt}")
+    print("Done training 5 DDPNs. Run --fit-laplace-from-ddpn to fit Laplace.")
 
 
 def _count_ddpn_members(ddpn_chkp_dir: Path) -> int:
@@ -164,14 +234,16 @@ def fit_laplace_from_ddpn_member(
     laplace_subsample = getattr(config, "laplace_subsample", None) or 1
     laplace_temp = getattr(config, "laplace_temperature", None) or 1.0
     laplace_subset = getattr(config, "laplace_subset_of_weights", None) or "all"
+    laplace_curvature = getattr(config, "laplace_curvature", None) or "diag_fisher"
 
     laplace_model = DoublePoissonKfacLaplaceNN(
         laplace_prior_precision=laplace_prior,
         laplace_n_samples_predict=laplace_n_samples,
         laplace_subsample=laplace_subsample,
         laplace_temperature=laplace_temp,
-        backbone_type=type(base.backbone),
         laplace_subset_of_weights=laplace_subset,
+        laplace_curvature=laplace_curvature,
+        backbone_type=type(base.backbone),
         backbone_kwargs={
             "output_dim": base.backbone.output_dim,
             "freeze_backbone": getattr(base.backbone, "freeze_backbone", False),
@@ -184,9 +256,12 @@ def fit_laplace_from_ddpn_member(
     laplace_model.load_state_dict(base.state_dict(), strict=True)
     if config.accelerator_type.value == "gpu":
         laplace_model = laplace_model.to("cuda:0")
+        # Warmup CUDA context to avoid "no current CUDA context" warning during GGN backward
+        _ = torch.zeros(1, device="cuda:0").item()
 
-    # Data for Laplace fitting (can be smaller batch size to save memory)
-    batch_size = getattr(config, "batch_size", 32)
+    # Data for Laplace fitting (use smaller batch to avoid OOM with diag_fisher jacrev)
+    laplace_dict = config.source_dict.get("training", {}).get("laplace", {})
+    batch_size = laplace_dict.get("fit_batch_size") or config.batch_size
     datamodule = get_datamodule(config.dataset_type, config.dataset_spec, batch_size)
 
     print(f"[member {member_idx}] fitting Laplace (from {ckpt_path.name})")
@@ -230,6 +305,11 @@ def main():
         default=None,
         help="Directory with version_0, version_1, ... DDPN checkpoints (default: <chkp_dir>/ddpn)",
     )
+    parser.add_argument(
+        "--train-ddpn-members",
+        action="store_true",
+        help="Train 5 DDPNs from scratch with beta 1.0, save to <chkp_dir>/ddpn. Then run --fit-laplace-from-ddpn.",
+    )
     args = parser.parse_args()
 
     torch.set_float32_matmul_precision("high")
@@ -239,11 +319,18 @@ def main():
     if not Path(config.chkp_dir).is_absolute():
         config.chkp_dir = PROJECT_ROOT / config.chkp_dir
 
+    train_ddpn = getattr(args, "train_ddpn_members", False)
     fit_from_ddpn = getattr(args, "fit_laplace_from_ddpn", False)
+    ddpn_chkp_dir = Path(args.ddpn_chkp_dir) if args.ddpn_chkp_dir else (config.chkp_dir / "ddpn")
+    if not ddpn_chkp_dir.is_absolute():
+        ddpn_chkp_dir = PROJECT_ROOT / ddpn_chkp_dir
+
+    if train_ddpn:
+        train_ddpn_members(config, ddpn_chkp_dir)
+        print("\nRun with --fit-laplace-from-ddpn to fit Laplace to these DDPNs.")
+        return
+
     if fit_from_ddpn:
-        ddpn_chkp_dir = Path(args.ddpn_chkp_dir) if args.ddpn_chkp_dir else (config.chkp_dir / "ddpn")
-        if not ddpn_chkp_dir.is_absolute():
-            ddpn_chkp_dir = PROJECT_ROOT / ddpn_chkp_dir
         n_members = _count_ddpn_members(ddpn_chkp_dir)
         print("=" * 60)
         print("Multi-Laplace KFAC: fit Laplace to existing DDPN checkpoints")

@@ -11,13 +11,15 @@ training:
   chkp_dir: chkp/coco-people
   chkp_freq: 10
   num_epochs: 10
-  freeze_backbone: true
+  freeze_backbone: false
   laplace:
     prior_precision: 1.0
     n_samples_predict: 100
     subsample: 1
     temperature: 1.0
-    subset_of_weights: last_layer
+    subset_of_weights: last_layer  # or "last_5", "last_10" for head + last N param tensors
+    curvature: dense_fisher
+    # fit_batch_size: 8  # optional: reduce if OOM (defaults to training.batch_size)
   beta_scheduler:
     type: cosine_annealing
     kwargs:

@@ -1,0 +1,44 @@
+# Multi-Laplace: last_3, dense_fisher. Outputs to separate dir to avoid overwriting.
+# Run: python train_multi_laplace.py --config configs/coco-people/multi_laplace_last3_dense_fisher.yaml --fit-laplace-from-ddpn --ddpn-chkp-dir chkp/coco-people/ddpn
+experiment_name: multi-laplace-last3-dense
+random_seed: 1998
+head_type: double_poisson_laplace_kfac
+dataset:
+  type: image
+  spec: coco_people
+training:
+  accelerator: gpu
+  batch_size: 32
+  precision: bf16-mixed
+  chkp_dir: chkp/coco-people-multi-laplace-last3-dense
+  chkp_freq: 10
+  num_epochs: 10
+  freeze_backbone: false
+  laplace:
+    prior_precision: 1.0
+    n_samples_predict: 100
+    subsample: 1
+    temperature: 1.0
+    subset_of_weights: last_3
+    curvature: dense_fisher
+    fit_batch_size: 16
+  beta_scheduler:
+    type: cosine_annealing
+    kwargs:
+      beta_0: 1.0
+      beta_1: 1.0
+      last_epoch: -1
+  optimizer:
+    type: adam_w
+    kwargs:
+      lr: 0.0001
+      weight_decay: 0.001
+  lr_scheduler:
+    type: cosine_annealing
+    kwargs:
+      T_max: 10
+      eta_min: 0
+      last_epoch: -1
+evaluation:
+  num_trials: 5
+  log_dir: logs/coco-people

@@ -48,13 +48,16 @@ def main():
     )
     trainer.fit(model=model, datamodule=datamodule)
 
-    if hasattr(model, "laplace") and model.laplace is not None:
+    has_laplace = (hasattr(model, "laplace_state") and model.laplace_state is not None) or (
+        hasattr(model, "laplace") and model.laplace is not None
+    )
+    if has_laplace:
         trainer.save_checkpoint(str(chkp_dir / "last.ckpt"))
 
     datamodule.setup(stage="fit")
     val_loader = datamodule.val_dataloader()
 
-    eval_accelerator = "cpu" if (hasattr(model, "laplace") and model.laplace is not None) else config.accelerator_type.value
+    eval_accelerator = "cpu" if has_laplace else config.accelerator_type.value
     if eval_accelerator == "cpu":
         model = model.cpu()
 

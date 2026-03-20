@@ -1,0 +1,34 @@
+experiment_name: laplace-kfac-coco-paper-ddpn
+random_seed: 1998
+head_type: double_poisson_laplace_kfac
+dataset:
+  type: image
+  spec: coco_people
+training:
+  accelerator: gpu
+  batch_size: 128
+  precision: bf16-mixed
+  chkp_dir: checkpoints/coco-people
+  chkp_freq: 10
+  num_epochs: 5
+  freeze_backbone: false
+  laplace:
+    prior_precision: 0.01
+    n_samples_predict: 100
+    subsample: 1
+    temperature: 1.0
+    subset_of_weights: last_layer
+  optimizer:
+    type: adam_w
+    kwargs:
+      lr: 0.0001
+      weight_decay: 0.001
+  lr_scheduler:
+    type: cosine_annealing
+    kwargs:
+      T_max: 10
+      eta_min: 0
+      last_epoch: -1
+evaluation:
+  num_trials: 1
+  log_dir: logs/coco-people/laplace-kfac

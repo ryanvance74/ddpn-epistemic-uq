@@ -112,6 +112,7 @@ def get_model(config: TrainingConfig, return_initializer: bool = False) -> Discr
             laplace_subsample=config.laplace_subsample,
             laplace_temperature=config.laplace_temperature,
             laplace_subset_of_weights=config.laplace_subset_of_weights or "all",
+            laplace_curvature=config.laplace_curvature or "diag_fisher",
         )
     elif config.head_type == HeadType.DOUBLE_POISSON_GLM:
         if config.beta_scheduler_type is not None:

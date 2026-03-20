@@ -34,8 +34,10 @@ class MultiLaplaceMixtureNN(DoublePoissonMixtureNN):
             samples = member.predict_samples(x, n_samples=samples_per_member)
             if samples.dim() == 2:
                 samples = samples.unsqueeze(0)
-            mu_s = samples[..., 0].clamp(min=1e-4, max=500)
-            phi_s = samples[..., 1].clamp(min=1e-4, max=500)
+            # Sanitize: NaN/Inf from Laplace samples (e.g. last_N with unstable prec) → safe defaults
+            raw = torch.nan_to_num(samples, nan=1.0, posinf=500.0, neginf=1e-4)
+            mu_s = raw[..., 0].clamp(min=1e-4, max=500)
+            phi_s = raw[..., 1].clamp(min=1e-4, max=500)
             for i in range(mu_s.shape[0]):
                 mu_i, phi_i = mu_s[i], phi_s[i]
                 means.append(mu_i)
